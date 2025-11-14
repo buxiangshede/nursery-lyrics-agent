@@ -27,10 +27,42 @@ const resolveEnvBindings = (bindings?: Partial<EnvBindings>): EnvBindings => {
   return { OPENAI_API_KEY, APP_NAME };
 };
 
+const resolveAllowedOrigin = (requestOrigin?: string) => {
+  const origins = appConfig.allowedOrigins;
+  const allowCredentials = appConfig.corsAllowCredentials;
+
+  if (!origins.length) {
+    return '*';
+  }
+
+  if (!requestOrigin) {
+    if (origins.includes('*') && !allowCredentials) {
+      return '*';
+    }
+
+    return origins[0] ?? null;
+  }
+
+  if (origins.includes('*')) {
+    return allowCredentials ? requestOrigin : '*';
+  }
+
+  return origins.includes(requestOrigin) ? requestOrigin : null;
+};
+
 export const createApp = () => {
   const app = new Hono<{ Bindings: Partial<EnvBindings> }>();
 
-  app.use('*', cors());
+  app.use(
+    '*',
+    cors({
+      origin: (origin) => resolveAllowedOrigin(origin),
+      allowMethods: ['GET', 'POST', 'OPTIONS'],
+      allowHeaders: ['Content-Type', 'Authorization', 'Accept'],
+      maxAge: 60 * 60, // 1 hour
+      credentials: appConfig.corsAllowCredentials,
+    }),
+  );
 
   app.get('/health', (c) => {
     const env = resolveEnvBindings(c.env);
